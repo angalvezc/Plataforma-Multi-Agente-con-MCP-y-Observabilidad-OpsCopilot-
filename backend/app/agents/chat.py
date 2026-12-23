@@ -10,6 +10,7 @@ from langgraph.types import Command
 
 from app.agents.graph import build_graph
 from app.agents.llm import MissingApiKeyError, create_llm
+from app.agents.model_pool import ModelsUnavailableError
 from app.agents.state import new_turn
 from app.agents.toolbox import open_toolbox
 from app.config import get_settings
@@ -80,7 +81,9 @@ async def chat(thread: str) -> None:
                 next_input = new_turn(text)
             try:
                 await run(graph, config, next_input)
-            except Exception as error:  # Quota or network errors should not end the chat.
+            except ModelsUnavailableError as error:
+                print(f"\n{error}", file=sys.stderr)
+            except Exception as error:  # An error in one turn should not end the chat.
                 print(f"\nError ({type(error).__name__}): {error}", file=sys.stderr)
             next_input = None
 

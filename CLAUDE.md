@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## OpsCopilot — Plataforma Multi-Agente con MCP y Observabilidad
 
-**Estado:** fases 1 a 3 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents` y `create_ticket`, y grafo de agentes con chat en terminal). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq; `gemini-3.8-flash` (por defecto) puede devolver 503 por saturación, y entonces conviene cambiar `GEMINI_MODEL` en `.env`. Falta una tool para actualizar tickets; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
+**Estado:** fases 1 a 3 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents` y `create_ticket`, y grafo de agentes con chat en terminal). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq. Falta una tool para actualizar tickets; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
 
 ## Comandos
 El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta del proyecto es muy larga para el límite de 260 caracteres de Windows y OneDrive sincronizaría el entorno. Desde `backend/`, en PowerShell y con el entorno activado (`& "$HOME\.venvs\opscopilot\Scripts\Activate.ps1"`):
@@ -76,6 +76,8 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 - Flujo del grafo (`agents/graph.py`): el orquestador elige en cada paso `incidents_agent`, `docs_agent`, `ticket_agent` o `responder`. Los dos primeros vuelven al orquestador; `ticket_agent` pasa a `approval` (`interrupt`), y solo desde ahí se llega a `create_ticket`.
 - Al reanudar, LangGraph vuelve a ejecutar el nodo `approval` desde el principio: no debe tener efectos secundarios antes del `interrupt`.
 - En el estado, solo `messages` dura toda la conversación; `new_turn()` reinicia lo demás en cada mensaje y descarta un ticket pendiente.
+- Todas las llamadas al LLM pasan por `ModelPool` (`agents/model_pool.py`): cuenta las llamadas por minuto de cada modelo y, ante un error temporal (429, 5xx, conexión), usa el siguiente y aparta 5 minutos al que falló. Por eso los clientes se crean sin reintentos propios.
+- `ModelPool` solo ofrece `bind_tools`, `with_structured_output` y `ainvoke`; no es un `BaseChatModel`.
 - `agents/toolbox.py` sustituye a `langchain-mcp-adapters`, que exige la v1 del SDK de MCP.
 - Los agentes acceden a la base de datos y al RAG **solo mediante tools MCP**; `agents/` no importa `db/` ni `rag/`.
 - Crear o actualizar tickets pasa siempre por un `interrupt` de LangGraph (aprobación humana). Requiere un checkpointer persistente para reanudar el grafo tras la aprobación.

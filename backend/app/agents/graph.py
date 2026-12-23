@@ -8,7 +8,6 @@ orchestrator -> responder
 import json
 from typing import Literal
 
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -16,6 +15,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
 from app.agents import prompts
+from app.agents.model_pool import ModelPool
 from app.agents.state import AgentState, Decision, Finding, TicketDraft
 from app.agents.toolbox import Toolbox
 
@@ -41,7 +41,7 @@ def _context(state: AgentState, system: str) -> list[AnyMessage]:
 
 
 async def run_tool_agent(
-    llm: BaseChatModel, toolbox: Toolbox, tool_names: tuple[str, ...], system: str, task: str
+    llm: ModelPool, toolbox: Toolbox, tool_names: tuple[str, ...], system: str, task: str
 ) -> str:
     """Let the model call the given tools until it answers, and return the answer."""
     model = llm.bind_tools(toolbox.schemas(tool_names))
@@ -69,7 +69,7 @@ async def run_tool_agent(
 
 
 def build_graph(
-    llm: BaseChatModel, toolbox: Toolbox, checkpointer: BaseCheckpointSaver
+    llm: ModelPool, toolbox: Toolbox, checkpointer: BaseCheckpointSaver
 ) -> CompiledStateGraph:
     async def orchestrator(
         state: AgentState,
