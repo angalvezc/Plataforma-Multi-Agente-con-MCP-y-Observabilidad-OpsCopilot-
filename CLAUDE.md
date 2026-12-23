@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## OpsCopilot — Plataforma Multi-Agente con MCP y Observabilidad
 
-**Estado:** fases 1 a 6 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents`, `query_tickets`, `create_ticket` y `update_ticket`, grafo de agentes con chat en terminal, API con FastAPI y SSE, trazas en Phoenix e interfaz web en React). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq. Faltan `README.md` y el empaquetado con Docker. Actualizar esta línea al avanzar.
+**Estado:** fases 1 a 6 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents`, `query_tickets`, `create_ticket` y `update_ticket`, grafo de agentes con chat en terminal, API con FastAPI y SSE, trazas en Phoenix e interfaz web en React). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq. Falta el empaquetado con Docker. Actualizar esta línea al avanzar.
 
 ## Comandos
 El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta del proyecto es muy larga para el límite de 260 caracteres de Windows y OneDrive sincronizaría el entorno. Desde `backend/`, en PowerShell y con el entorno activado (`& "$HOME\.venvs\opscopilot\Scripts\Activate.ps1"`):
