@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## OpsCopilot — Plataforma Multi-Agente con MCP y Observabilidad
 
-**Estado:** fases 1 y 2 completadas (configuración, base de datos, seed, RAG y servidor MCP con `search_docs`, `query_incidents` y `create_ticket`). `agents/` está vacío; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
+**Estado:** fases 1 a 3 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents` y `create_ticket`, y grafo de agentes con chat en terminal). El grafo solo se ha probado con un LLM simulado, no con Gemini ni Groq reales. Falta una tool para actualizar tickets; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
 
 ## Comandos
 El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta del proyecto es muy larga para el límite de 260 caracteres de Windows y OneDrive sincronizaría el entorno. Desde `backend/`, en PowerShell y con el entorno activado (`& "$HOME\.venvs\opscopilot\Scripts\Activate.ps1"`):
@@ -14,6 +14,7 @@ python -m pip install -r requirements.txt
 python -m app.db.seed                 # --reset borra y recrea los datos
 python -m app.rag.ingest              # reconstruye el índice; la primera vez descarga el modelo
 python -m app.mcp_server.try_client   # arranca el servidor MCP por stdio y prueba las tools de lectura
+python -m app.agents.chat             # chat con los agentes; necesita GEMINI_API_KEY o GROQ_API_KEY en .env
 python -m pytest
 python -m pytest tests/test_mcp_server.py::test_query_incidents_combines_filters
 python -m ruff check .
@@ -72,6 +73,10 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 - El primer `search_docs` de cada proceso tarda varios segundos porque carga PyTorch; el cliente MCP necesita un timeout amplio.
 - Las pruebas sustituyen `embeddings.embed` por una versión falsa, así que no miden la calidad de la búsqueda.
 - `create_ticket` escribe de inmediato y no pide aprobación por sí mismo; la aprobación corresponde al grafo.
+- Flujo del grafo (`agents/graph.py`): el orquestador elige en cada paso `incidents_agent`, `docs_agent`, `ticket_agent` o `responder`. Los dos primeros vuelven al orquestador; `ticket_agent` pasa a `approval` (`interrupt`), y solo desde ahí se llega a `create_ticket`.
+- Al reanudar, LangGraph vuelve a ejecutar el nodo `approval` desde el principio: no debe tener efectos secundarios antes del `interrupt`.
+- En el estado, solo `messages` dura toda la conversación; `new_turn()` reinicia lo demás en cada mensaje y descarta un ticket pendiente.
+- `agents/toolbox.py` sustituye a `langchain-mcp-adapters`, que exige la v1 del SDK de MCP.
 - Los agentes acceden a la base de datos y al RAG **solo mediante tools MCP**; `agents/` no importa `db/` ni `rag/`.
 - Crear o actualizar tickets pasa siempre por un `interrupt` de LangGraph (aprobación humana). Requiere un checkpointer persistente para reanudar el grafo tras la aprobación.
 - El frontend recibe el progreso y las solicitudes de aprobación por SSE, y envía la respuesta del usuario a un endpoint aparte.

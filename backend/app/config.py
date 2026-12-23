@@ -28,7 +28,12 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["gemini", "groq"] = "gemini"
     gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"
     groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
+
+    # Conversations and tickets waiting for approval.
+    checkpoints_path: Path = DATA_DIR / "checkpoints.db"
 
 
 @lru_cache

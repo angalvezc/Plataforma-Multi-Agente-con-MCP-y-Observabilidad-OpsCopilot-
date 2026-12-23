@@ -1,4 +1,4 @@
-# FastAPI, LangGraph y Phoenix se añadirán en su fase.
+# FastAPI y Phoenix se añadirán en su fase.
 
 # Configuración, base de datos y servidor MCP
 mcp==2.4.1
@@ -10,6 +10,13 @@ SQLAlchemy==2.1.10
 chromadb==1.5.9
 pypdf==7.4.2
 sentence-transformers==6.3.0
+
+# Agentes
+langchain-core==1.9.6
+langchain-google-genai==4.6.1
+langchain-groq==1.2.1
+langgraph==1.3.6
+langgraph-checkpoint-sqlite==3.2.0
 
 # Desarrollo
 pytest==9.2.0
