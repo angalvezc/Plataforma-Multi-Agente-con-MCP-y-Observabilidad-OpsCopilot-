@@ -27,7 +27,9 @@ HISTORY_MESSAGES = 10
 
 def _context(state: AgentState, system: str) -> list[AnyMessage]:
     """System prompt, recent conversation and what this turn has found so far."""
-    progress = {"hallazgos": state["findings"], "resultado_del_ticket": state["ticket_outcome"]}
+    progress: dict = {"hallazgos": state["findings"]}
+    if state["ticket_outcome"]:
+        progress["resultado_del_ticket"] = state["ticket_outcome"]
     return [
         SystemMessage(system),
         *state["messages"][-HISTORY_MESSAGES:],

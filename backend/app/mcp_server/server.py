@@ -57,7 +57,16 @@ def query_incidents(
     incident_id: Annotated[int | None, Field(description="Exact incident id")] = None,
     service: Annotated[str | None, Field(description="Exact name, e.g. payments-api")] = None,
     severity: Severity | None = None,
-    status: IncidentStatus | None = None,
+    unresolved_only: Annotated[
+        bool, Field(description="Only open and investigating incidents, i.e. all active ones")
+    ] = False,
+    status: Annotated[
+        IncidentStatus | None,
+        Field(
+            description="Exact status. 'open' means nobody has started on it, so it leaves out "
+            "active incidents under investigation: for those, use unresolved_only"
+        ),
+    ] = None,
     limit: Annotated[int, Field(ge=1, le=50)] = 10,
 ) -> IncidentList:
     """List incidents, newest first. Filters are optional and combined with AND."""
@@ -68,6 +77,8 @@ def query_incidents(
         Incident.status: status,
     }
     conditions = [column == value for column, value in filters.items() if value is not None]
+    if unresolved_only:
+        conditions.append(Incident.status != IncidentStatus.RESOLVED)
     with session_scope() as session:
         total = session.scalar(select(func.count()).select_from(Incident).where(*conditions))
         incidents = session.scalars(

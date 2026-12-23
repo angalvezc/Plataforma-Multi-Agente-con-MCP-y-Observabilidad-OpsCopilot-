@@ -30,6 +30,12 @@ async def test_query_incidents_combines_filters():
     assert result.structured_content["incidents"][0]["severity"] == "critical"
 
 
+async def test_query_incidents_unresolved_includes_those_under_investigation():
+    result = await call("query_incidents", unresolved_only=True)
+    statuses = [incident["status"] for incident in result.structured_content["incidents"]]
+    assert sorted(statuses) == ["investigating", "open", "open", "open"]
+
+
 async def test_query_incidents_limits_and_sorts():
     result = await call("query_incidents", limit=2)
     incidents = result.structured_content["incidents"]

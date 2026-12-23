@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## OpsCopilot — Plataforma Multi-Agente con MCP y Observabilidad
 
-**Estado:** fases 1 a 3 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents` y `create_ticket`, y grafo de agentes con chat en terminal). El grafo solo se ha probado con un LLM simulado, no con Gemini ni Groq reales. Falta una tool para actualizar tickets; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
+**Estado:** fases 1 a 3 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents` y `create_ticket`, y grafo de agentes con chat en terminal). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq; `gemini-3.8-flash` (por defecto) puede devolver 503 por saturación, y entonces conviene cambiar `GEMINI_MODEL` en `.env`. Falta una tool para actualizar tickets; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
 
 ## Comandos
 El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta del proyecto es muy larga para el límite de 260 caracteres de Windows y OneDrive sincronizaría el entorno. Desde `backend/`, en PowerShell y con el entorno activado (`& "$HOME\.venvs\opscopilot\Scripts\Activate.ps1"`):
