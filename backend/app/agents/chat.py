@@ -11,15 +11,25 @@ from langgraph.types import Command
 from app.agents.graph import build_graph
 from app.agents.llm import MissingApiKeyError, create_llm
 from app.agents.model_pool import ModelsUnavailableError
-from app.agents.state import new_turn
+from app.agents.state import Proposal, new_turn
 from app.agents.toolbox import open_toolbox
 from app.config import get_settings
 
 STEP_LABELS = {
     "incidents_agent": "Incidentes consultados",
     "docs_agent": "Documentación consultada",
-    "ticket_agent": "Ticket redactado",
-    "create_ticket": "Petición de ticket enviada",
+    "tickets_agent": "Tickets consultados",
+    "draft_ticket": "Ticket redactado",
+    "draft_update": "Cambios preparados",
+    "apply_proposal": "Petición enviada",
+}
+
+FIELD_LABELS = {
+    "title": "Título",
+    "priority": "Prioridad",
+    "status": "Estado",
+    "incident_id": "Incidente",
+    "description": "Descripción",
 }
 
 
@@ -28,14 +38,31 @@ async def ask(prompt: str) -> str:
     return (await asyncio.to_thread(input, prompt)).strip()
 
 
-async def ask_approval(request: dict) -> dict:
-    draft = request["arguments"]
-    print("\n--- Ticket pendiente de aprobación ---")
-    print(f"Título:      {draft['title']}")
-    print(f"Prioridad:   {draft['priority']}")
-    print(f"Incidente:   {draft['incident_id'] or 'ninguno'}")
-    print(f"Descripción: {draft['description']}")
-    if (await ask("¿Crear este ticket? [s/N] ")).lower() in {"s", "si", "sí"}:
+def describe_proposal(proposal: Proposal) -> str:
+    arguments, current = proposal["arguments"], proposal["current"]
+    if current is None:
+        lines = ["--- Ticket nuevo pendiente de aprobación ---"]
+    else:
+        lines = [f"--- Cambios en el ticket {current['id']} pendientes de aprobación ---"]
+        if "title" not in arguments:
+            lines.append(f"Ticket: {current['title']}")
+    for field, label in FIELD_LABELS.items():
+        if field not in arguments:
+            continue
+        value = arguments[field] or "ninguno"
+        if current is None:
+            lines.append(f"{label}: {value}")
+        elif field == "description":
+            lines += [f"{label} actual: {current[field]}", f"{label} nueva: {value}"]
+        else:
+            lines.append(f"{label}: {current[field] or 'ninguno'} -> {value}")
+    return "\n".join(lines)
+
+
+async def ask_approval(proposal: Proposal) -> dict:
+    print(f"\n{describe_proposal(proposal)}")
+    question = "¿Crear este ticket?" if proposal["current"] is None else "¿Guardar los cambios?"
+    if (await ask(f"{question} [s/N] ")).lower() in {"s", "si", "sí"}:
         return {"approved": True}
     return {"approved": False, "feedback": await ask("Motivo (opcional): ")}
 
@@ -91,6 +118,8 @@ async def chat(thread: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Conversa con OpsCopilot.")
     parser.add_argument("--thread", default="default", help="nombre de la conversación")
+    # Models may write characters that the console cannot show.
+    sys.stdout.reconfigure(errors="replace")
     try:
         asyncio.run(chat(parser.parse_args().thread))
     except MissingApiKeyError as error:

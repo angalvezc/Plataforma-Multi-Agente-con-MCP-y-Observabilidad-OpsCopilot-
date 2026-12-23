@@ -17,15 +17,23 @@ from app.db import (
     Priority,
     Severity,
     Ticket,
+    TicketStatus,
     init_db,
     session_scope,
 )
-from app.mcp_server.schemas import DocMatch, DocSearchResult, IncidentList, IncidentOut, TicketOut
+from app.mcp_server.schemas import (
+    DocMatch,
+    DocSearchResult,
+    IncidentList,
+    IncidentOut,
+    TicketList,
+    TicketOut,
+)
 from app.rag import store
 
 mcp = MCPServer(
     "opscopilot",
-    instructions="Tools to search technical docs, inspect incidents and create support tickets.",
+    instructions="Tools to search technical docs, inspect incidents and manage support tickets.",
 )
 
 
@@ -93,6 +101,43 @@ def query_incidents(
         )
 
 
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+def query_tickets(
+    ticket_id: Annotated[int | None, Field(description="Exact ticket id")] = None,
+    incident_id: Annotated[int | None, Field(description="Tickets of this incident")] = None,
+    priority: Priority | None = None,
+    active_only: Annotated[
+        bool, Field(description="Only open and in_progress tickets, i.e. all not closed")
+    ] = False,
+    status: Annotated[
+        TicketStatus | None,
+        Field(description="Exact status. For every ticket not closed, use active_only instead"),
+    ] = None,
+    limit: Annotated[int, Field(ge=1, le=50)] = 10,
+) -> TicketList:
+    """List support tickets, newest first. Filters are optional and combined with AND."""
+    filters = {
+        Ticket.id: ticket_id,
+        Ticket.incident_id: incident_id,
+        Ticket.priority: priority,
+        Ticket.status: status,
+    }
+    conditions = [column == value for column, value in filters.items() if value is not None]
+    if active_only:
+        conditions.append(Ticket.status != TicketStatus.CLOSED)
+    with session_scope() as session:
+        total = session.scalar(select(func.count()).select_from(Ticket).where(*conditions))
+        tickets = session.scalars(
+            select(Ticket)
+            .where(*conditions)
+            .order_by(Ticket.created_at.desc(), Ticket.id.desc())
+            .limit(limit)
+        )
+        return TicketList(
+            total=total or 0, tickets=[TicketOut.model_validate(ticket) for ticket in tickets]
+        )
+
+
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
 def create_ticket(
     title: Annotated[str, Field(min_length=3, max_length=200)],
@@ -108,6 +153,41 @@ def create_ticket(
             title=title, description=description, priority=priority, incident_id=incident_id
         )
         session.add(ticket)
+        session.flush()
+        return TicketOut.model_validate(ticket)
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+def update_ticket(
+    ticket_id: int,
+    title: Annotated[str | None, Field(min_length=3, max_length=200)] = None,
+    description: Annotated[str | None, Field(min_length=1)] = None,
+    priority: Priority | None = None,
+    status: TicketStatus | None = None,
+    incident_id: Annotated[int | None, Field(description="Related incident")] = None,
+) -> TicketOut:
+    """Change a support ticket. Omitted fields keep their value; description is replaced whole.
+
+    Writes immediately: get human approval before calling it.
+    """
+    values = {
+        "title": title,
+        "description": description,
+        "priority": priority,
+        "status": status,
+        "incident_id": incident_id,
+    }
+    changes = {field: value for field, value in values.items() if value is not None}
+    if not changes:
+        raise ToolError("No changes given")
+    with session_scope() as session:
+        ticket = session.get(Ticket, ticket_id)
+        if ticket is None:
+            raise ToolError(f"Ticket {ticket_id} does not exist")
+        if incident_id is not None and session.get(Incident, incident_id) is None:
+            raise ToolError(f"Incident {incident_id} does not exist")
+        for field, value in changes.items():
+            setattr(ticket, field, value)
         session.flush()
         return TicketOut.model_validate(ticket)
 

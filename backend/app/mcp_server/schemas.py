@@ -35,6 +35,13 @@ class TicketOut(BaseModel):
     status: TicketStatus
     incident_id: int | None
     created_at: datetime
+    updated_at: datetime
+
+
+class TicketList(BaseModel):
+    total: int
+    """Number of matches, which can be higher than the number of tickets returned."""
+    tickets: list[TicketOut]
 
 
 class DocMatch(BaseModel):

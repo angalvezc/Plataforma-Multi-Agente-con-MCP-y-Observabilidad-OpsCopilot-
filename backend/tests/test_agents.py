@@ -9,9 +9,10 @@ from langgraph.types import Command
 from mcp import Client
 from sqlalchemy import select
 
+from app.agents.chat import describe_proposal
 from app.agents.graph import MAX_STEPS, build_graph
 from app.agents.llm import MissingApiKeyError, create_llm
-from app.agents.state import Decision, TicketDraft, new_turn
+from app.agents.state import Decision, TicketChanges, TicketDraft, new_turn
 from app.agents.toolbox import Toolbox
 from app.config import BACKEND_DIR, Settings
 from app.db import Ticket, session_scope
@@ -83,7 +84,7 @@ async def test_consults_incidents_and_answers(run_graph):
 
 
 async def test_ticket_is_created_only_after_approval(run_graph):
-    llm = ScriptedLLM(Decision(next="ticket", task=""), DRAFT, AIMessage("Creado."))
+    llm = ScriptedLLM(Decision(next="create_ticket", task=""), DRAFT, AIMessage("Creado."))
     result = await run_graph(llm, new_turn("Crea un ticket"))
     assert result["__interrupt__"][0].value["arguments"] == DRAFT.model_dump()
     assert tickets() == []
@@ -98,7 +99,7 @@ async def test_ticket_is_created_only_after_approval(run_graph):
     "answer", [{"approved": False, "feedback": "Duplicado"}, {"approved": "no"}, {"x": 1}, "sí"]
 )
 async def test_ticket_is_not_created_without_explicit_approval(run_graph, answer):
-    llm = ScriptedLLM(Decision(next="ticket", task=""), DRAFT, AIMessage("No creado."))
+    llm = ScriptedLLM(Decision(next="create_ticket", task=""), DRAFT, AIMessage("No creado."))
     await run_graph(llm, new_turn("Crea un ticket"))
     result = await run_graph(llm, Command(resume=answer))
     assert tickets() == []
@@ -110,7 +111,7 @@ async def test_ticket_is_not_created_without_explicit_approval(run_graph, answer
 async def test_pending_approval_survives_a_restart(run_graph, tmp_path):
     path = str(tmp_path / "checkpoints.db")
     async with AsyncSqliteSaver.from_conn_string(path) as saver:
-        llm = ScriptedLLM(Decision(next="ticket", task=""), DRAFT)
+        llm = ScriptedLLM(Decision(next="create_ticket", task=""), DRAFT)
         await run_graph(llm, new_turn("Crea un ticket"), saver)
     async with AsyncSqliteSaver.from_conn_string(path) as saver:
         await run_graph(
@@ -121,7 +122,7 @@ async def test_pending_approval_survives_a_restart(run_graph, tmp_path):
 
 async def test_new_message_discards_the_pending_ticket(run_graph):
     llm = ScriptedLLM(
-        Decision(next="ticket", task=""),
+        Decision(next="create_ticket", task=""),
         DRAFT,
         Decision(next="respond", task=""),
         AIMessage("De acuerdo."),
@@ -129,13 +130,13 @@ async def test_new_message_discards_the_pending_ticket(run_graph):
     await run_graph(llm, new_turn("Crea un ticket"))
     result = await run_graph(llm, new_turn("Déjalo, gracias"))
     assert "__interrupt__" not in result
-    assert result["draft"] is None
+    assert result["proposal"] is None
     assert tickets() == []
 
 
 async def test_failed_creation_is_reported(run_graph):
     draft = DRAFT.model_copy(update={"incident_id": 9999})
-    llm = ScriptedLLM(Decision(next="ticket", task=""), draft, AIMessage("Falló."))
+    llm = ScriptedLLM(Decision(next="create_ticket", task=""), draft, AIMessage("Falló."))
     await run_graph(llm, new_turn("Crea un ticket"))
     result = await run_graph(llm, Command(resume={"approved": True}))
     assert "Incident 9999 does not exist" in result["ticket_outcome"]
@@ -193,3 +194,73 @@ def test_agents_do_not_import_the_database_or_the_rag():
         "sys.exit(any(m.startswith(('app.db', 'app.rag', 'app.mcp_server')) for m in sys.modules))"
     )
     assert subprocess.run([sys.executable, "-c", code], cwd=BACKEND_DIR).returncode == 0
+
+
+# The graph reads the ticket before drafting, although the model asks to update it directly.
+UPDATE_STEPS = (
+    Decision(next="update_ticket", task="el 2"),
+    AIMessage("Ticket consultado"),
+    Decision(next="update_ticket", task=""),
+)
+
+
+def get_ticket(ticket_id: int) -> tuple:
+    with session_scope() as session:
+        ticket = session.get(Ticket, ticket_id)
+        return ticket.title, ticket.priority, ticket.status
+
+
+async def test_update_shows_real_values_and_waits_for_approval(run_graph):
+    before = get_ticket(2)
+    # The title is the one it already has, so it is not a change.
+    changes = TicketChanges(ticket_id=2, title=before[0], priority="urgent", status="closed")
+    llm = ScriptedLLM(*UPDATE_STEPS, changes, AIMessage("Hecho."))
+    result = await run_graph(llm, new_turn("Cierra el ticket 2 y ponlo urgente"))
+    proposal = result["__interrupt__"][0].value
+    assert proposal["arguments"] == {"ticket_id": 2, "priority": "urgent", "status": "closed"}
+    text = describe_proposal(proposal)
+    assert result["findings"][0]["agent"] == "tickets"
+    assert "Prioridad: low -> urgent" in text
+    assert "Estado: open -> closed" in text
+    assert get_ticket(2) == before
+
+    result = await run_graph(llm, Command(resume={"approved": True}))
+    assert get_ticket(2) == (before[0], "urgent", "closed")
+    assert result["ticket_outcome"].startswith("Ticket actualizado")
+
+
+async def test_rejected_update_changes_nothing(run_graph):
+    before = get_ticket(2)
+    changes = TicketChanges(ticket_id=2, status="closed")
+    llm = ScriptedLLM(*UPDATE_STEPS, changes, AIMessage("Vale."))
+    await run_graph(llm, new_turn("Cierra el ticket 2"))
+    await run_graph(llm, Command(resume={"approved": False}))
+    assert get_ticket(2) == before
+
+
+@pytest.mark.parametrize(
+    "changes, outcome",
+    [
+        (TicketChanges(ticket_id=99, status="closed"), "no existe"),
+        (TicketChanges(ticket_id=2, status="open"), "ya tiene esos valores"),
+    ],
+)
+async def test_update_without_effect_does_not_ask_for_approval(run_graph, changes, outcome):
+    llm = ScriptedLLM(*UPDATE_STEPS, changes, AIMessage("Fin."))
+    result = await run_graph(llm, new_turn("Cambia el ticket"))
+    assert "__interrupt__" not in result
+    assert outcome in result["ticket_outcome"]
+
+
+async def test_tickets_agent_can_only_read(run_graph):
+    llm = ScriptedLLM(
+        Decision(next="tickets", task="Cerrar el 2"),
+        tool_call("update_ticket", ticket_id=2, status="closed"),
+        AIMessage("No puedo."),
+        Decision(next="respond", task=""),
+        AIMessage("Fin."),
+    )
+    before = get_ticket(2)
+    await run_graph(llm, new_turn("Hola"))
+    assert llm.bound_tools == [["query_tickets"]]
+    assert get_ticket(2) == before
