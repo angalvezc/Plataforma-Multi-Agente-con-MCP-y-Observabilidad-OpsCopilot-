@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     # Absolute path, so the database is the same whatever the working directory is.
     database_url: str = f"sqlite:///{(DATA_DIR / 'opscopilot.db').as_posix()}"
 
+    docs_dir: Path = DATA_DIR / "docs"
+    chroma_dir: Path = DATA_DIR / "chroma"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
     llm_provider: Literal["gemini", "groq"] = "gemini"
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None

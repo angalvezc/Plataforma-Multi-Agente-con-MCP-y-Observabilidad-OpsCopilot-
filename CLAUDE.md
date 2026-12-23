@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## OpsCopilot — Plataforma Multi-Agente con MCP y Observabilidad
 
-**Estado:** fase 1 completada (configuración, base de datos, seed y servidor MCP con `search_docs`, `query_incidents` y `create_ticket`). `search_docs` es un stub. `rag/` y `agents/` están vacíos; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
+**Estado:** fases 1 y 2 completadas (configuración, base de datos, seed, RAG y servidor MCP con `search_docs`, `query_incidents` y `create_ticket`). `agents/` está vacío; `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
 
 ## Comandos
 El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta del proyecto es muy larga para el límite de 260 caracteres de Windows y OneDrive sincronizaría el entorno. Desde `backend/`, en PowerShell y con el entorno activado (`& "$HOME\.venvs\opscopilot\Scripts\Activate.ps1"`):
@@ -12,6 +12,7 @@ El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta d
 ```powershell
 python -m pip install -r requirements.txt
 python -m app.db.seed                 # --reset borra y recrea los datos
+python -m app.rag.ingest              # reconstruye el índice; la primera vez descarga el modelo
 python -m app.mcp_server.try_client   # arranca el servidor MCP por stdio y prueba las tools de lectura
 python -m pytest
 python -m pytest tests/test_mcp_server.py::test_query_incidents_combines_filters
@@ -31,7 +32,7 @@ Construir un asistente inteligente de operaciones técnicas que coordine subagen
 - **Presupuesto:** 100% gratuito. No usar servicios de pago.
 - **Hardware del desarrollador:** 16 GB RAM, GTX 1650 Ti (4 GB VRAM).
 - **LLM:** Usar **Gemini** (API gratuita de Google AI Studio) por defecto para *tool calling* y razonamiento. El proveedor debe ser configurable en `config.py` para poder cambiar a **Groq** si se alcanzan los límites gratuitos. **NO** descargar ni ejecutar LLMs grandes en local.
-- **Embeddings:** Locales y ligeros (`sentence-transformers/all-MiniLM-L6-v2`).
+- **Embeddings:** Locales y ligeros (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`). Se eligió frente a `all-MiniLM-L6-v2` porque la documentación está en español: 15 de 16 preguntas de prueba con el documento correcto en primer lugar, frente a 10. Solo lee 128 tokens por fragmento; de ahí el límite `MAX_CHUNK_CHARS`.
 - **Base de datos:** SQLite para desarrollo local (con SQLAlchemy para facilitar migrar a PostgreSQL luego) + **ChromaDB** persistente en disco.
 - **Observabilidad:** **Arize Phoenix** en local, instalado vía `pip`.
 - **Ejecución:** Priorizar ejecución nativa en terminales locales durante el desarrollo (evitar levantar múltiples contenedores Docker al mismo tiempo). Incluir `Dockerfile` / `docker-compose.yml` solo al final para empaquetado.
@@ -67,6 +68,9 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 ## Reglas de arquitectura
 - El SDK de MCP instalado es la **v2**: se usa `MCPServer` y `mcp.Client`, no el `FastMCP` de la v1 que aparece en muchos ejemplos.
 - El servidor MCP usa stdio: nada de lo que ejecute puede escribir en stdout (`print`), porque corrompe el protocolo.
+- El índice de ChromaDB no se actualiza solo: tras cambiar `data/docs/`, `chunking.py` o el modelo hay que ejecutar `app.rag.ingest`. Hay una colección por modelo de embeddings.
+- El primer `search_docs` de cada proceso tarda varios segundos porque carga PyTorch; el cliente MCP necesita un timeout amplio.
+- Las pruebas sustituyen `embeddings.embed` por una versión falsa, así que no miden la calidad de la búsqueda.
 - `create_ticket` escribe de inmediato y no pide aprobación por sí mismo; la aprobación corresponde al grafo.
 - Los agentes acceden a la base de datos y al RAG **solo mediante tools MCP**; `agents/` no importa `db/` ni `rag/`.
 - Crear o actualizar tickets pasa siempre por un `interrupt` de LangGraph (aprobación humana). Requiere un checkpointer persistente para reanudar el grafo tras la aprobación.

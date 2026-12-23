@@ -20,7 +20,8 @@ from app.db import (
     init_db,
     session_scope,
 )
-from app.mcp_server.schemas import DocSearchResult, IncidentList, IncidentOut, TicketOut
+from app.mcp_server.schemas import DocMatch, DocSearchResult, IncidentList, IncidentOut, TicketOut
+from app.rag import store
 
 mcp = MCPServer(
     "opscopilot",
@@ -33,13 +34,22 @@ def search_docs(
     query: Annotated[str, Field(min_length=1, description="What to look for, in plain language")],
     top_k: Annotated[int, Field(ge=1, le=20, description="Maximum number of matches")] = 5,
 ) -> DocSearchResult:
-    """Search the technical documentation. Not available yet: it always returns no matches."""
-    # TODO: query ChromaDB through app.rag.
-    return DocSearchResult(
-        available=False,
-        message="Documentation search is not implemented yet. Do not infer that no docs exist.",
-        matches=[],
-    )
+    """Search runbooks and technical guides by meaning.
+
+    Always returns the closest chunks, even when none is relevant: judge them by their content
+    and cite the source.
+    """
+    if store.is_empty():
+        return DocSearchResult(
+            available=False,
+            message="The documentation is not indexed. Do not infer that no docs exist.",
+            matches=[],
+        )
+    matches = [
+        DocMatch(source=m.source, section=m.section, content=m.content, score=m.score)
+        for m in store.search(query, top_k)
+    ]
+    return DocSearchResult(available=True, message=f"{len(matches)} matches", matches=matches)
 
 
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))

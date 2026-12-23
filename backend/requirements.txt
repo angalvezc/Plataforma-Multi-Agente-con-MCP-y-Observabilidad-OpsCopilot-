@@ -1,9 +1,15 @@
-# Fase 1: configuración, base de datos y servidor MCP.
-# FastAPI, LangGraph, ChromaDB, sentence-transformers y Phoenix se añadirán en su fase.
+# FastAPI, LangGraph y Phoenix se añadirán en su fase.
+
+# Configuración, base de datos y servidor MCP
 mcp==2.4.1
 pydantic==2.14.4
 pydantic-settings==2.16.4
 SQLAlchemy==2.1.10
+
+# RAG
+chromadb==1.5.9
+pypdf==7.4.2
+sentence-transformers==6.3.0
 
 # Desarrollo
 pytest==9.2.0

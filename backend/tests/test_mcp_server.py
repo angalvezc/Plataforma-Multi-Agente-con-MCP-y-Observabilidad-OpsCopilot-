@@ -24,12 +24,6 @@ async def test_lists_the_three_tools():
     assert {tool.name for tool in tools} == {"search_docs", "query_incidents", "create_ticket"}
 
 
-async def test_search_docs_says_it_is_not_available():
-    result = await call("search_docs", query="504")
-    assert result.structured_content["available"] is False
-    assert result.structured_content["matches"] == []
-
-
 async def test_query_incidents_combines_filters():
     result = await call("query_incidents", service="payments-api", status="investigating")
     assert result.structured_content["total"] == 1

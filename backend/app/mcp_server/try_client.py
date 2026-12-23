@@ -17,12 +17,12 @@ async def main() -> None:
         cwd=BACKEND_DIR,
         env=dict(os.environ),
     )
-    async with Client(server, read_timeout_seconds=30) as client:
+    async with Client(server, read_timeout_seconds=120) as client:
         tools = await client.list_tools()
         print("Herramientas:", ", ".join(tool.name for tool in tools.tools))
         for name, arguments in (
             ("query_incidents", {"severity": "critical"}),
-            ("search_docs", {"query": "errores 504"}),
+            ("search_docs", {"query": "errores 504 en pagos", "top_k": 2}),
         ):
             result = await client.call_tool(name, arguments)
             print(f"\n{name}({arguments}):")

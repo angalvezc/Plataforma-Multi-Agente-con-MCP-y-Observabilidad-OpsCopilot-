@@ -39,6 +39,7 @@ class TicketOut(BaseModel):
 
 class DocMatch(BaseModel):
     source: str
+    section: str
     content: str
     score: float
 
