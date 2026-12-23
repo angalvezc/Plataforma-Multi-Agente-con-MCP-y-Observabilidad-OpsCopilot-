@@ -15,8 +15,8 @@ def _split_commas(value: object) -> object:
     return value
 
 
-# In .env: names separated by commas, instead of the JSON that pydantic-settings expects.
-ModelNames = Annotated[list[str], NoDecode, BeforeValidator(_split_commas)]
+# In .env: values separated by commas, instead of the JSON that pydantic-settings expects.
+CommaSeparated = Annotated[list[str], NoDecode, BeforeValidator(_split_commas)]
 
 
 class Settings(BaseSettings):
@@ -42,13 +42,17 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
     # Google retires gemini-3.1-flash-lite on 2027-05-07.
-    gemini_fallback_models: ModelNames = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    gemini_fallback_models: CommaSeparated = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-120b"
-    groq_fallback_models: ModelNames = ["openai/gpt-oss-20b"]
+    groq_fallback_models: CommaSeparated = ["openai/gpt-oss-20b"]
 
     # Conversations and tickets waiting for approval.
     checkpoints_path: Path = DATA_DIR / "checkpoints.db"
+
+    # API. The origin is the Vite development server.
+    cors_origins: CommaSeparated = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    allowed_hosts: CommaSeparated = ["localhost", "127.0.0.1"]
 
 
 @lru_cache

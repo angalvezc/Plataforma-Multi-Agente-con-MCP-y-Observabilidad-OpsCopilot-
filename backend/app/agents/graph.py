@@ -183,7 +183,11 @@ def build_graph(
             prefix = "Ticket creado: "
         else:
             prefix = "Ticket actualizado: "
-        return {"ticket_outcome": prefix + output.text, "proposal": None}
+        return {
+            "ticket_outcome": prefix + output.text,
+            "saved_ticket": None if output.is_error else json.loads(output.text),
+            "proposal": None,
+        }
 
     async def responder(state: AgentState) -> dict:
         return {"messages": [await llm.ainvoke(_context(state, prompts.RESPONDER))]}

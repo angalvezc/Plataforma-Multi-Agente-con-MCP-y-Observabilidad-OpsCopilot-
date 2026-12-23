@@ -28,6 +28,7 @@ class AgentState(TypedDict):
     task: str
     proposal: Proposal | None
     ticket_outcome: str | None
+    saved_ticket: dict | None
 
 
 def new_turn(text: str) -> AgentState:
@@ -39,6 +40,7 @@ def new_turn(text: str) -> AgentState:
         "task": "",
         "proposal": None,
         "ticket_outcome": None,
+        "saved_ticket": None,
     }
 
 

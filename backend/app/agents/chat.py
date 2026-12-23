@@ -4,16 +4,13 @@ import argparse
 import asyncio
 import sys
 
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
-from app.agents.graph import build_graph
-from app.agents.llm import MissingApiKeyError, create_llm
+from app.agents.llm import MissingApiKeyError
 from app.agents.model_pool import ModelsUnavailableError
+from app.agents.runtime import open_graph, pending_proposal, run_events, thread_config
 from app.agents.state import Proposal, new_turn
-from app.agents.toolbox import open_toolbox
-from app.config import get_settings
 
 STEP_LABELS = {
     "incidents_agent": "Incidentes consultados",
@@ -21,7 +18,6 @@ STEP_LABELS = {
     "tickets_agent": "Tickets consultados",
     "draft_ticket": "Ticket redactado",
     "draft_update": "Cambios preparados",
-    "apply_proposal": "Petición enviada",
 }
 
 FIELD_LABELS = {
@@ -67,52 +63,54 @@ async def ask_approval(proposal: Proposal) -> dict:
     return {"approved": False, "feedback": await ask("Motivo (opcional): ")}
 
 
-async def run(graph: CompiledStateGraph, config: dict, graph_input) -> None:
+async def run(graph: CompiledStateGraph, thread: str, graph_input: object) -> None:
     """Run until the turn ends, asking for approval each time the graph stops."""
     while graph_input is not None:
-        async for update in graph.astream(graph_input, config, stream_mode="updates"):
-            for node, values in update.items():
-                if node in STEP_LABELS:
-                    print(f"  · {STEP_LABELS[node]}")
-                elif node == "responder":
-                    print(f"\n{values['messages'][-1].text}")
-        graph_input = await resume_input(graph, config)
+        next_input = None
+        async for event in run_events(graph, thread, graph_input):
+            if event.type == "step" and event.data["status"] == "finished":
+                if label := STEP_LABELS.get(event.data["agent"]):
+                    print(f"  · {label}")
+            elif event.type == "ticket_saved":
+                print(f"  · Ticket {event.data['ticket']['id']} guardado")
+            elif event.type == "answer":
+                print(f"\n{event.data['text']}")
+            elif event.type == "proposal":
+                next_input = Command(resume=await ask_approval(event.data))
+        graph_input = next_input
 
 
-async def resume_input(graph: CompiledStateGraph, config: dict) -> Command | None:
-    pending = (await graph.aget_state(config)).interrupts
-    if not pending:
-        return None
-    return Command(resume=await ask_approval(pending[0].value))
+async def converse(graph: CompiledStateGraph, thread: str) -> None:
+    print("OpsCopilot. Escribe 'salir' para terminar.")
+    next_input = None
+    # A proposal may have been left waiting when the program was closed.
+    if proposal := pending_proposal(await graph.aget_state(thread_config(thread))):
+        next_input = Command(resume=await ask_approval(proposal))
+    while True:
+        if next_input is None:
+            text = await ask("\nTú: ")
+            if text.lower() == "salir":
+                return
+            if not text:
+                continue
+            next_input = new_turn(text)
+        try:
+            await run(graph, thread, next_input)
+        except EOFError:
+            raise
+        except ModelsUnavailableError as error:
+            print(f"\n{error}", file=sys.stderr)
+        except Exception as error:  # An error in one turn should not end the chat.
+            print(f"\nError ({type(error).__name__}): {error}", file=sys.stderr)
+        next_input = None
 
 
 async def chat(thread: str) -> None:
-    settings = get_settings()
-    llm = create_llm(settings)
-    config = {"configurable": {"thread_id": thread}}
-    async with (
-        AsyncSqliteSaver.from_conn_string(str(settings.checkpoints_path)) as checkpointer,
-        open_toolbox() as toolbox,
-    ):
-        graph = build_graph(llm, toolbox, checkpointer)
-        print("OpsCopilot. Escribe 'salir' para terminar.")
-        # A ticket may have been left waiting when the program was closed.
-        next_input = await resume_input(graph, config)
-        while True:
-            if next_input is None:
-                text = await ask("\nTú: ")
-                if text.lower() == "salir":
-                    return
-                if not text:
-                    continue
-                next_input = new_turn(text)
-            try:
-                await run(graph, config, next_input)
-            except ModelsUnavailableError as error:
-                print(f"\n{error}", file=sys.stderr)
-            except Exception as error:  # An error in one turn should not end the chat.
-                print(f"\nError ({type(error).__name__}): {error}", file=sys.stderr)
-            next_input = None
+    async with open_graph() as graph:
+        try:
+            await converse(graph, thread)
+        except EOFError:  # The input was closed. A pending proposal is kept for next time.
+            print()
 
 
 def main() -> None:
@@ -124,7 +122,7 @@ def main() -> None:
         asyncio.run(chat(parser.parse_args().thread))
     except MissingApiKeyError as error:
         sys.exit(str(error))
-    except (KeyboardInterrupt, EOFError):
+    except KeyboardInterrupt:
         print()
 
 
