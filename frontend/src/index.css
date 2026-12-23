@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/* Teal is for actions. Amber is only used when the assistant needs a decision. */
+@theme {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', ui-monospace, Consolas, monospace;
+  --color-canvas: light-dark(#f4f6f5, #101617);
+  --color-panel: light-dark(#ffffff, #182021);
+  --color-line: light-dark(#d5dddb, #2c3839);
+  --color-ink: light-dark(#16211f, #e4ebe9);
+  --color-soft: light-dark(#55655f, #9aaba7);
+  --color-accent: light-dark(#0f5f66, #5cc0c4);
+  --color-on-accent: light-dark(#ffffff, #0b2426);
+  --color-accent-wash: light-dark(#e0eeee, #1a3335);
+  --color-wait: light-dark(#8f5600, #f0b44c);
+  --color-wait-wash: light-dark(#fff6e4, #2b2413);
+  --color-wait-line: light-dark(#e5bd77, #6b5221);
+  --color-danger: light-dark(#a32a22, #f2938a);
+  --color-danger-wash: light-dark(#fcebe9, #351d1b);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+
+  button {
+    @apply cursor-pointer disabled:cursor-not-allowed;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
+
+/* Answers of the assistant, written in Markdown. */
+@layer components {
+  .answer {
+    @apply leading-relaxed break-words;
+  }
+
+  .answer > * + * {
+    @apply mt-3;
+  }
+
+  .answer :is(ul, ol) {
+    @apply space-y-1 pl-5;
+  }
+
+  .answer ul {
+    @apply list-disc;
+  }
+
+  .answer ol {
+    @apply list-decimal;
+  }
+
+  .answer li > :is(ul, ol, pre) {
+    @apply mt-1;
+  }
+
+  .answer :is(h1, h2, h3, h4) {
+    @apply font-semibold;
+  }
+
+  .answer a {
+    @apply text-accent underline;
+  }
+
+  .answer code {
+    @apply rounded bg-accent-wash px-1 py-0.5 font-mono text-[0.875em];
+  }
+
+  .answer pre {
+    @apply overflow-x-auto rounded-md border border-line bg-canvas p-3;
+  }
+
+  .answer pre code {
+    @apply bg-transparent p-0;
+  }
+
+  .answer table {
+    @apply block overflow-x-auto text-sm;
+  }
+
+  .answer :is(th, td) {
+    @apply border-b border-line px-2 py-1 text-left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}

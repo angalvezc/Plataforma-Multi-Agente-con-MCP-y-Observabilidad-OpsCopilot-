@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## OpsCopilot — Plataforma Multi-Agente con MCP y Observabilidad
 
-**Estado:** fases 1 a 3 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents`, `query_tickets`, `create_ticket` y `update_ticket`, y grafo de agentes con chat en terminal). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq. Falta la fase 4 (API con FastAPI y SSE): `main.py`, `observability.py` y `frontend/` aún no existen. Actualizar esta línea al avanzar.
+**Estado:** fases 1 a 6 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents`, `query_tickets`, `create_ticket` y `update_ticket`, grafo de agentes con chat en terminal, API con FastAPI y SSE, trazas en Phoenix e interfaz web en React). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq. Faltan `README.md` y el empaquetado con Docker. Actualizar esta línea al avanzar.
 
 ## Comandos
 El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta del proyecto es muy larga para el límite de 260 caracteres de Windows y OneDrive sincronizaría el entorno. Desde `backend/`, en PowerShell y con el entorno activado (`& "$HOME\.venvs\opscopilot\Scripts\Activate.ps1"`):
@@ -15,10 +15,24 @@ python -m app.db.seed                 # --reset borra y recrea los datos
 python -m app.rag.ingest              # reconstruye el índice; la primera vez descarga el modelo
 python -m app.mcp_server.try_client   # arranca el servidor MCP por stdio y prueba las tools de lectura
 python -m app.agents.chat             # chat con los agentes; necesita GEMINI_API_KEY o GROQ_API_KEY en .env
+python -m uvicorn app.main:app        # API en http://127.0.0.1:8000 (documentación en /docs); admite --reload
+python -m app.api.try_client "¿Qué tickets hay pendientes?"   # prueba la API en marcha, desde otra terminal
+& "$HOME\.venvs\phoenix\Scripts\phoenix.exe" serve         # trazas en http://127.0.0.1:6006; requiere PHOENIX_ENDPOINT en .env
 python -m pytest
 python -m pytest tests/test_mcp_server.py::test_query_incidents_combines_filters
 python -m ruff check .
 python -m ruff format .
+```
+
+Desde `frontend/` (la API debe estar en marcha en el puerto 8000):
+
+```powershell
+npm install
+npm run dev                           # http://localhost:5173
+npm run lint                          # ESLint y tipos
+npm test
+npx vitest run src/App.test.tsx -t "rejects"
+npm run build
 ```
 
 ## Idioma y comunicación
@@ -52,7 +66,8 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 ├── README.md
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI + endpoints SSE
+│   │   ├── main.py              # Aplicación FastAPI
+│   │   ├── api/                 # Endpoints SSE y ejecución de turnos
 │   │   ├── config.py            # Variables de entorno (Pydantic Settings)
 │   │   ├── db/                  # Modelos SQLAlchemy y seed de incidentes/tickets
 │   │   ├── rag/                 # Ingesta de PDF/MD y búsqueda en ChromaDB
@@ -70,7 +85,7 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 - El SDK de MCP instalado es la **v2**: se usa `MCPServer` y `mcp.Client`, no el `FastMCP` de la v1 que aparece en muchos ejemplos.
 - El servidor MCP usa stdio: nada de lo que ejecute puede escribir en stdout (`print`), porque corrompe el protocolo.
 - El índice de ChromaDB no se actualiza solo: tras cambiar `data/docs/`, `chunking.py` o el modelo hay que ejecutar `app.rag.ingest`. Hay una colección por modelo de embeddings.
-- El primer `search_docs` de cada proceso tarda varios segundos porque carga PyTorch; el cliente MCP necesita un timeout amplio.
+- El servidor MCP carga el modelo de embeddings en segundo plano al arrancar (unos 15 s, por PyTorch). Un `search_docs` que llegue antes espera a que termine, así que el cliente MCP necesita un timeout amplio.
 - Las pruebas sustituyen `embeddings.embed` por una versión falsa, así que no miden la calidad de la búsqueda.
 - `create_ticket` y `update_ticket` escriben de inmediato y no piden aprobación por sí mismos; la aprobación corresponde al grafo.
 - Flujo del grafo (`agents/graph.py`): el orquestador elige en cada paso un agente de lectura (`incidents_agent`, `docs_agent`, `tickets_agent`), que vuelve al orquestador; un redactor (`draft_ticket`, `draft_update`), que pasa a `approval` (`interrupt`); o `responder`. Solo desde `approval` se llega a `apply_proposal`, el único nodo que escribe.
@@ -82,4 +97,14 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 - `agents/toolbox.py` sustituye a `langchain-mcp-adapters`, que exige la v1 del SDK de MCP.
 - Los agentes acceden a la base de datos y al RAG **solo mediante tools MCP**; `agents/` no importa `db/` ni `rag/`.
 - Crear o actualizar tickets pasa siempre por un `interrupt` de LangGraph (aprobación humana). Requiere un checkpointer persistente para reanudar el grafo tras la aprobación.
+- API (`api/`): `POST /api/threads/{id}/messages` y `POST /api/threads/{id}/approval` responden con SSE (`step`, `ticket_saved`, `proposal`, `answer`, `error`); `GET /api/threads/{id}` devuelve la conversación y la propuesta pendiente. Al ser `POST`, el frontend debe leer el stream con `fetch`, no con `EventSource`.
+- `TurnRunner` ejecuta cada turno en una tarea independiente de la conexión y solo uno a la vez por conversación (409 si está ocupada). La aprobación exige el `proposal_id` que vio el usuario.
+- `agents/runtime.py` contiene lo que comparten el chat y la API; los eventos se definen ahí una sola vez.
+- Frontend: `sse.ts` lee los eventos, `conversation.ts` es un reductor puro con el estado del turno y `useConversation.ts` conecta ambos con la API. Si se corta la conexión, no reintenta el envío: consulta `GET /threads/{id}` hasta que el turno termina.
+- Vite redirige `/api` al puerto 8000, así que en desarrollo no interviene CORS. El navegador solo guarda la lista de conversaciones; los mensajes están en la API.
+- TypeScript sigue en la 6 porque `typescript-eslint` aún no admite la 7.
+- Observabilidad (`observability.py`): sin `PHOENIX_ENDPOINT` no se envía nada, y si Phoenix no responde al arrancar se continúa sin trazas. El servidor de Phoenix vive en otro entorno, `~\.venvs\phoenix` (`requirements-phoenix.txt`), porque trae unas 70 dependencias ajenas a la aplicación.
+- El SDK de MCP crea y enlaza sus propios spans entre el cliente y el servidor. `Toolbox.call` añade el span de herramienta y busca el padre con `get_current_span()`, porque LangChain no deja el suyo como span activo.
+- Las trazas incluyen las conversaciones completas.
+- La API no tiene autenticación: está pensada para uso local.
 - El frontend recibe el progreso y las solicitudes de aprobación por SSE, y envía la respuesta del usuario a un endpoint aparte.
