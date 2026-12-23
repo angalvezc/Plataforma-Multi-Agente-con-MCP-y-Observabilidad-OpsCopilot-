@@ -13,6 +13,7 @@ from app.agents.graph import build_graph
 from app.agents.llm import create_llm
 from app.agents.toolbox import open_toolbox
 from app.config import get_settings
+from app.observability import setup_tracing
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Event:
 async def open_graph() -> AsyncIterator[CompiledStateGraph]:
     settings = get_settings()
     llm = create_llm(settings)
+    setup_tracing()
     async with (
         AsyncSqliteSaver.from_conn_string(str(settings.checkpoints_path)) as checkpointer,
         open_toolbox() as toolbox,

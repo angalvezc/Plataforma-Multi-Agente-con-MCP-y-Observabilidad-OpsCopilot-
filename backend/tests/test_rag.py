@@ -1,13 +1,18 @@
 import re
+import sys
+import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from mcp import Client
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.config import get_settings
-from app.mcp_server.server import mcp
+from app.mcp_server.server import mcp, warm_up_search
 from app.rag import embeddings, store
 from app.rag.chunking import chunk_markdown, split_text
 from app.rag.ingest import ingest
@@ -22,6 +27,9 @@ def fake_embed(texts: list[str]) -> list[list[float]]:
             vector[zlib.crc32(word.encode()) % 256] += 1.0
         vectors.append(vector)
     return vectors
+
+
+real_embed = embeddings.embed
 
 
 @pytest.fixture
@@ -111,3 +119,47 @@ def test_ingest_reads_pdf_pages(docs_dir):
         ("Página 1", "primera"),
         ("Página 2", "segunda"),
     ]
+
+
+def test_model_is_loaded_once_when_requested_at_the_same_time(monkeypatch):
+    loads = []
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            loads.append(self)
+            time.sleep(0.05)
+
+        def encode(self, texts, **kwargs):
+            return np.ones((len(texts), 2))
+
+    # Replaces the whole module, because importing the real one takes several seconds.
+    module = SimpleNamespace(SentenceTransformer=FakeModel)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
+    embeddings._load_model.cache_clear()
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            results = list(pool.map(real_embed, [["a"]] * 4))
+    finally:
+        embeddings._load_model.cache_clear()
+    assert results == [[[1.0, 1.0]]] * 4
+    assert len(loads) == 1
+
+
+def test_warm_up_needs_an_index_and_never_fails(docs_dir, monkeypatch, caplog):
+    calls = []
+    monkeypatch.setattr(embeddings, "embed", lambda texts: calls.append(texts) or fake_embed(texts))
+    warm_up_search()
+    assert calls == []
+
+    (docs_dir / "a.md").write_text("# A\ntexto", encoding="utf-8")
+    ingest()
+    calls.clear()
+    warm_up_search()
+    assert len(calls) == 1
+
+    def fail(texts):
+        raise OSError("sin modelo")
+
+    monkeypatch.setattr(embeddings, "embed", fail)
+    warm_up_search()
+    assert "sin modelo" in caplog.text

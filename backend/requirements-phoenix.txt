@@ -1,0 +1,2 @@
+# Servidor de Phoenix, en su propio entorno virtual: trae muchas dependencias que la aplicación no usa.
+arize-phoenix==23.3.0

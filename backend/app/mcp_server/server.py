@@ -3,6 +3,8 @@
 stdout carries the MCP protocol, so nothing here may print to it.
 """
 
+import logging
+from threading import Thread
 from typing import Annotated
 
 from mcp.server import MCPServer
@@ -29,7 +31,10 @@ from app.mcp_server.schemas import (
     TicketList,
     TicketOut,
 )
-from app.rag import store
+from app.observability import setup_tracing
+from app.rag import embeddings, store
+
+logger = logging.getLogger(__name__)
 
 mcp = MCPServer(
     "opscopilot",
@@ -192,8 +197,20 @@ def update_ticket(
         return TicketOut.model_validate(ticket)
 
 
+def warm_up_search() -> None:
+    """Load the embedding model, so the first search does not have to wait for it."""
+    try:
+        if not store.is_empty():  # Without an index there is nothing to search.
+            embeddings.embed(["warm up"])
+    except Exception:
+        # The other tools do not need it, and the search will report its own error.
+        logger.exception("Could not load the embedding model in advance")
+
+
 def main() -> None:
+    setup_tracing(langchain=False)
     init_db()
+    Thread(target=warm_up_search, daemon=True).start()
     mcp.run(transport="stdio")
 
 

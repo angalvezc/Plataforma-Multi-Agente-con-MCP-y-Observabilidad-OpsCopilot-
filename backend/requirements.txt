@@ -1,5 +1,3 @@
-# Phoenix se añadirá en su fase.
-
 # Configuración, base de datos y servidor MCP
 mcp==2.4.1
 pydantic==2.14.4
@@ -21,6 +19,10 @@ langgraph-checkpoint-sqlite==3.2.0
 # API
 fastapi==0.168.4
 uvicorn==0.58.0
+
+# Observabilidad: solo el cliente. El servidor va en otro entorno (requirements-phoenix.txt)
+arize-phoenix-otel==0.17.4
+openinference-instrumentation-langchain==0.1.94
 
 # Desarrollo
 pytest==9.2.0

@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # Conversations and tickets waiting for approval.
     checkpoints_path: Path = DATA_DIR / "checkpoints.db"
 
+    # Without it no traces are sent. A local Phoenix is at http://127.0.0.1:6006
+    phoenix_endpoint: str | None = None
+
     # API. The origin is the Vite development server.
     cors_origins: CommaSeparated = ["http://localhost:5173", "http://127.0.0.1:5173"]
     allowed_hosts: CommaSeparated = ["localhost", "127.0.0.1"]
