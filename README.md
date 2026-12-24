@@ -272,7 +272,7 @@ Añade esta línea a `backend/.env`:
 PHOENIX_ENDPOINT=http://127.0.0.1:6006
 ```
 
-Arranca Phoenix **antes** que la API y abre http://127.0.0.1:6006:
+Arranca Phoenix y abre http://127.0.0.1:6006:
 
 ```bash
 ~/.venvs/phoenix/Scripts/phoenix serve
@@ -294,7 +294,7 @@ En Linux y macOS, cambia `Scripts` por `bin`. Las trazas guardan las conversacio
 | «No se puede conectar con la API» | Arranca la API en la otra terminal. |
 | «Ningún modelo responde ahora mismo» | Es el límite gratuito o una saturación temporal. Espera un minuto. |
 | Las respuestas tardan mucho | Prueba con `GEMINI_MODEL=gemini-3.5-flash-lite` en `.env`. |
-| `Phoenix no responde` | Es solo un aviso: la aplicación funciona igual, sin trazas. |
+| `Phoenix no responde` | Es solo un aviso: la aplicación funciona igual y empezará a enviar trazas cuando Phoenix arranque. |
 
 </details>
 
@@ -348,7 +348,7 @@ Los eventos son `step`, `proposal`, `ticket_saved`, `answer` y `error`. Con la A
 ## Pruebas
 
 ```bash
-cd backend && python -m pytest     # 71 pruebas
+cd backend && python -m pytest     # 72 pruebas
 cd frontend && npm test            # 8 pruebas
 ```
 

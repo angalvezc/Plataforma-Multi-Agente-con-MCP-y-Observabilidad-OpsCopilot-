@@ -14,7 +14,7 @@ services:
       CHECKPOINTS_PATH: /data/checkpoints.db
       DOCS_DIR: /app/data/docs
       ALLOWED_HOSTS: localhost,127.0.0.1
-      # If Phoenix is not running, the API continues without traces.
+      # Without the phoenix profile, the API continues without traces.
       PHOENIX_ENDPOINT: http://phoenix:6006
     volumes:
       - data:/data

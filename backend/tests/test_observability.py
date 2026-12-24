@@ -1,4 +1,4 @@
-import socket
+import threading
 
 import pytest
 from mcp import Client
@@ -6,10 +6,10 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from app import observability
 from app.agents import toolbox
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.mcp_server.server import mcp
-from app.observability import setup_tracing
 
 
 @pytest.fixture
@@ -22,12 +22,31 @@ def endpoint(monkeypatch):
     get_settings.cache_clear()
 
 
-def test_tracing_is_skipped_when_phoenix_is_not_running(endpoint, caplog):
-    with socket.socket() as unused:
-        unused.bind(("127.0.0.1", 0))  # Reserved but not listening.
-        endpoint(f"http://127.0.0.1:{unused.getsockname()[1]}")
-        assert setup_tracing() is False
-    assert "se continúa sin trazas" in caplog.text
+def test_tracing_is_off_without_an_endpoint(monkeypatch):
+    monkeypatch.setattr(observability, "_is_reachable", lambda url: pytest.fail("not expected"))
+    monkeypatch.delenv("PHOENIX_ENDPOINT", raising=False)
+    # Without .env, which on the developer's computer may have an endpoint.
+    monkeypatch.setattr(observability, "get_settings", lambda: Settings(_env_file=None))
+    assert observability.setup_tracing() is False
+
+
+def test_tracing_starts_when_phoenix_becomes_available(endpoint, monkeypatch, caplog):
+    answers = iter([False, False, True])
+    started = threading.Event()
+    calls = []
+
+    def start(*args):
+        calls.append(args)
+        started.set()
+
+    monkeypatch.setattr(observability, "RETRY_SECONDS", 0)
+    monkeypatch.setattr(observability, "_is_reachable", lambda url: next(answers))
+    monkeypatch.setattr(observability, "_start", start)
+    endpoint("http://phoenix:6006")
+    assert observability.setup_tracing(langchain=False) is False  # It does not wait.
+    assert "Phoenix no responde" in caplog.text
+    assert started.wait(timeout=5)
+    assert calls == [("http://phoenix:6006", False)]
 
 
 async def test_tool_calls_are_traced_with_input_output_and_status(seeded_database, monkeypatch):

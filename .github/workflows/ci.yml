@@ -84,7 +84,32 @@ jobs:
           docker compose logs backend | grep "ya tiene datos"
           curl --fail --silent http://localhost:8080/api/threads/ci | grep "Hola"
       - name: Phoenix receives the traces
-        run: curl --fail --silent --retry 5 --retry-all-errors http://localhost:6006/v1/projects/opscopilot
+        run: |
+          curl --silent --max-time 60 http://localhost:8080/api/threads/traces/messages \
+            --header "Content-Type: application/json" --data '{"text": "Hola"}'
+          curl --fail --silent --retry 5 --retry-all-errors http://localhost:6006/v1/projects/opscopilot
+      - name: Explain why the traces are missing
+        if: failure()
+        run: |
+          {
+            echo "projects: $(curl --silent --include http://localhost:6006/v1/projects | tr '\r\n' '  ')"
+            docker compose logs --no-log-prefix backend | grep --ignore-case phoenix | tail -5 || true
+            docker compose logs --no-log-prefix phoenix | grep --extended-regexp "ERROR|Error|/v1/|Uvicorn" | tail -15 || true
+            docker compose exec -T backend python - <<'PYTHON' 2>&1 | tail -15
+          import logging
+          from opentelemetry import trace
+          from app.observability import setup_tracing
+          logging.basicConfig()
+          print("reachable:", setup_tracing(langchain=False))
+          logging.getLogger("opentelemetry").setLevel(logging.DEBUG)
+          with trace.get_tracer("ci").start_as_current_span("ci"):
+              pass
+          print("flush:", trace.get_tracer_provider().force_flush())
+          PYTHON
+          } > diagnosis.txt || true
+          cat diagnosis.txt
+          # As an annotation, it can be read without signing in.
+          echo "::error title=Diagnosis::$(sed 's/%/%25/g' diagnosis.txt | awk '{printf "%s%%0A", $0}')"
       - if: always()
         run: |
           docker compose logs
