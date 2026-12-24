@@ -109,5 +109,6 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 - El SDK de MCP crea y enlaza sus propios spans entre el cliente y el servidor. `Toolbox.call` añade el span de herramienta y busca el padre con `get_current_span()`, porque LangChain no deja el suyo como span activo.
 - Las trazas incluyen las conversaciones completas.
 - Docker: nginx sirve la interfaz y redirige `/api` con `proxy_buffering off`, imprescindible para SSE. Solo acepta `localhost`, porque la protección de `TrustedHostMiddleware` no ve el nombre original. La versión de `torch` está fijada en `backend/Dockerfile` y en `ci.yml`, y el modelo de embeddings se repite en `backend/Dockerfile`: hay que cambiarlos a la vez.
+- En Docker, Phoenix exige inicio de sesión (401) salvo con `PHOENIX_ENABLE_AUTH=false`, aceptable solo porque el puerto se publica en `127.0.0.1`.
 - La API no tiene autenticación: está pensada para uso local.
 - El frontend recibe el progreso y las solicitudes de aprobación por SSE, y envía la respuesta del usuario a un endpoint aparte.

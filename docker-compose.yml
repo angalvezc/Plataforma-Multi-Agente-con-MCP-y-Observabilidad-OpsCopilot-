@@ -39,6 +39,9 @@ services:
     profiles: [phoenix]
     environment:
       PHOENIX_HOST: 0.0.0.0
+      # Phoenix requires a login unless it listens on 127.0.0.1, which a container cannot do.
+      # It is not needed because the port below is only published on this computer.
+      PHOENIX_ENABLE_AUTH: "false"
       PHOENIX_WORKING_DIR: /mnt/data
       PHOENIX_TELEMETRY_ENABLED: "false"
     volumes:
