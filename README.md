@@ -6,6 +6,7 @@
 
 **Asistente de operaciones técnicas con varios agentes de IA, que investiga incidentes, consulta la documentación y gestiona tickets, siempre con aprobación humana.**
 
+[![CI](https://github.com/angalvezc/Plataforma-Multi-Agente-con-MCP-y-Observabilidad-OpsCopilot-/actions/workflows/ci.yml/badge.svg)](https://github.com/angalvezc/Plataforma-Multi-Agente-con-MCP-y-Observabilidad-OpsCopilot-/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-multiagente-1C3C3C)
@@ -114,22 +115,51 @@ flowchart TD
 | Interfaz | React, TypeScript, Vite, Tailwind CSS |
 | Observabilidad | Arize Phoenix, OpenTelemetry |
 | Calidad | pytest, Vitest, Ruff, ESLint |
+| Despliegue local | Docker Compose, nginx, GitHub Actions |
 
 ## Instalación
 
-**Requisitos:** Python 3.11 o superior, Node.js 22.13+ o 24, Git y una clave gratuita de [Google AI Studio](https://aistudio.google.com/apikey).
+Hay dos formas de ejecutarlo. En ambas necesitas una clave gratuita de [Google AI Studio](https://aistudio.google.com/apikey).
+
+### Opción A: con Docker
+
+La más rápida para probarlo. Solo necesitas Git y Docker.
+
+```bash
+git clone https://github.com/angalvezc/Plataforma-Multi-Agente-con-MCP-y-Observabilidad-OpsCopilot-.git opscopilot
+cd opscopilot
+cp backend/.env.example backend/.env
+```
+
+Escribe tu clave en `GEMINI_API_KEY=`, dentro de `backend/.env`, y arranca:
+
+```bash
+docker compose up --build
+```
+
+Abre **http://localhost:8080**. La primera vez tarda varios minutos, porque construye las imágenes. Los datos de ejemplo se cargan solos y se conservan al reiniciar.
+
+| Para | Comando |
+|---|---|
+| Incluir Phoenix, en http://localhost:6006 | `docker compose --profile phoenix up --build` |
+| Detenerlo | `docker compose down` |
+| Detenerlo y **borrar todos los datos** | `docker compose --profile phoenix down --volumes` |
+
+### Opción B: para desarrollo
+
+**Requisitos:** Python 3.11 o superior, Node.js 22.13+ o 24, y Git.
 
 > [!TIP]
 > En Windows usa **Git Bash** y clona en una carpeta de ruta corta, como `C:/dev`, fuera de OneDrive. Algunas dependencias tienen rutas largas que pueden superar el límite de 260 caracteres.
 
-### 1. Clona el repositorio
+#### 1. Clona el repositorio
 
 ```bash
 git clone https://github.com/angalvezc/Plataforma-Multi-Agente-con-MCP-y-Observabilidad-OpsCopilot-.git opscopilot
 cd opscopilot
 ```
 
-### 2. Prepara el backend
+#### 2. Prepara el backend
 
 ```bash
 cd backend
@@ -140,7 +170,7 @@ python -m pip install -r requirements.txt
 
 La instalación incluye PyTorch, así que puede tardar varios minutos.
 
-### 3. Configura tu clave
+#### 3. Configura tu clave
 
 ```bash
 cp .env.example .env
@@ -154,7 +184,7 @@ GEMINI_API_KEY=tu_clave
 
 El archivo `.env` está excluido de Git. El resto de las opciones están explicadas dentro del propio archivo.
 
-### 4. Carga los datos de ejemplo
+#### 4. Carga los datos de ejemplo
 
 ```bash
 python -m app.db.seed       # 7 incidentes y 4 tickets
@@ -163,7 +193,7 @@ python -m app.rag.ingest    # Indexa la documentación de ejemplo
 
 La primera vez, el segundo comando descarga el modelo de búsqueda.
 
-### 5. Prepara la interfaz
+#### 5. Prepara la interfaz
 
 ```bash
 cd ../frontend
@@ -172,7 +202,7 @@ npm install
 
 ## Uso
 
-Necesitas dos terminales abiertas a la vez.
+Con Docker, abre http://localhost:8080 y pasa directamente al recorrido. Sin él, necesitas dos terminales abiertas a la vez.
 
 **Terminal 1: la API**
 
@@ -189,7 +219,10 @@ cd frontend
 npm run dev
 ```
 
-Abre **http://localhost:5173** y prueba este recorrido:
+Abre **http://localhost:5173**.
+
+### Recorrido de ejemplo
+
 
 1. `¿Qué pasa con payments-api y cómo lo soluciono?`
 2. `Crea un ticket para eso` y aprueba la propuesta.
@@ -321,9 +354,13 @@ cd frontend && npm test            # 8 pruebas
 
 No necesitan clave ni conexión: usan un modelo simulado, pero con el servidor MCP y la base de datos reales. Cubren, entre otros casos, propuestas rechazadas o caducadas, conexiones cortadas, límites de cuota y agentes que intentan escribir sin permiso.
 
+En cada cambio, GitHub Actions repite las pruebas, construye las imágenes de Docker, arranca la aplicación completa y comprueba que responde.
+
 ## Estructura
 
 ```text
+├── .github/workflows/       # Pruebas automáticas
+├── docker-compose.yml
 ├── backend/
 │   ├── app/
 │   │   ├── agents/          # Grafo, instrucciones, gestor de modelos y chat
@@ -348,4 +385,4 @@ No necesitan clave ni conexión: usan un modelo simulado, pero con el servidor M
 - **Uso local:** la API no tiene inicio de sesión, así que no debe exponerse a internet.
 - **Datos de ejemplo:** en el nivel gratuito de Gemini, Google puede usar lo que se envía para mejorar sus productos. No uses información confidencial.
 - **Groq:** está integrado, pero solo se ha probado con Gemini.
-- **Siguiente paso:** empaquetar el proyecto con Docker.
+- **Próximos pasos:** inicio de sesión, PostgreSQL y una evaluación automática de las respuestas.

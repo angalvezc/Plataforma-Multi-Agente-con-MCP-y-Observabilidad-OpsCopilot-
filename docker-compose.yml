@@ -1,0 +1,51 @@
+# docker compose up --build                      -> http://localhost:8080
+# docker compose --profile phoenix up --build    -> also traces in http://localhost:6006
+name: opscopilot
+
+services:
+  backend:
+    build: ./backend
+    init: true
+    env_file: ./backend/.env
+    environment:
+      # Take precedence over .env, whose values are for running without Docker.
+      DATABASE_URL: sqlite:////data/opscopilot.db
+      CHROMA_DIR: /data/chroma
+      CHECKPOINTS_PATH: /data/checkpoints.db
+      DOCS_DIR: /app/data/docs
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      # If Phoenix is not running, the API continues without traces.
+      PHOENIX_ENDPOINT: http://phoenix:6006
+    volumes:
+      - data:/data
+      - ./backend/data/docs:/app/data/docs:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080" # Only reachable from this computer.
+
+  phoenix:
+    image: arizephoenix/phoenix:23.3.0
+    profiles: [phoenix]
+    environment:
+      PHOENIX_HOST: 0.0.0.0
+      PHOENIX_WORKING_DIR: /mnt/data
+      PHOENIX_TELEMETRY_ENABLED: "false"
+    volumes:
+      - traces:/mnt/data
+    ports:
+      - "127.0.0.1:6006:6006"
+
+volumes:
+  data:
+  traces:

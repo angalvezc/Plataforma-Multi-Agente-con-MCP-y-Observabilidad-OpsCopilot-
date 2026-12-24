@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## OpsCopilot — Plataforma Multi-Agente con MCP y Observabilidad
 
-**Estado:** fases 1 a 6 implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents`, `query_tickets`, `create_ticket` y `update_ticket`, grafo de agentes con chat en terminal, API con FastAPI y SSE, trazas en Phoenix e interfaz web en React). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq. Falta el empaquetado con Docker. Actualizar esta línea al avanzar.
+**Estado:** todas las fases implementadas (configuración, base de datos, seed, RAG, servidor MCP con `search_docs`, `query_incidents`, `query_tickets`, `create_ticket` y `update_ticket`, grafo de agentes con chat en terminal, API con FastAPI y SSE, trazas en Phoenix, interfaz web en React, Docker y CI). El grafo está probado con `gemini-3.5-flash-lite` real, pero no con Groq. Actualizar esta línea al avanzar.
 
 ## Comandos
 El entorno virtual está **fuera del repo**, en `~\.venvs\opscopilot`: la ruta del proyecto es muy larga para el límite de 260 caracteres de Windows y OneDrive sincronizaría el entorno. Desde `backend/`, en PowerShell y con el entorno activado (`& "$HOME\.venvs\opscopilot\Scripts\Activate.ps1"`):
@@ -34,6 +34,8 @@ npm test
 npx vitest run src/App.test.tsx -t "rejects"
 npm run build
 ```
+
+Con Docker, desde la raíz: `docker compose up --build` (http://localhost:8080; `--profile phoenix` añade las trazas). En el equipo del desarrollador falta WSL, así que las imágenes solo se comprueban en GitHub Actions (`.github/workflows/ci.yml`).
 
 ## Idioma y comunicación
 - Responde siempre en **español**.
@@ -106,5 +108,6 @@ La raíz del árbol es la raíz de este repositorio: `backend/` y `frontend/` va
 - Observabilidad (`observability.py`): sin `PHOENIX_ENDPOINT` no se envía nada, y si Phoenix no responde al arrancar se continúa sin trazas. El servidor de Phoenix vive en otro entorno, `~\.venvs\phoenix` (`requirements-phoenix.txt`), porque trae unas 70 dependencias ajenas a la aplicación.
 - El SDK de MCP crea y enlaza sus propios spans entre el cliente y el servidor. `Toolbox.call` añade el span de herramienta y busca el padre con `get_current_span()`, porque LangChain no deja el suyo como span activo.
 - Las trazas incluyen las conversaciones completas.
+- Docker: nginx sirve la interfaz y redirige `/api` con `proxy_buffering off`, imprescindible para SSE. Solo acepta `localhost`, porque la protección de `TrustedHostMiddleware` no ve el nombre original. La versión de `torch` está fijada en `backend/Dockerfile` y en `ci.yml`, y el modelo de embeddings se repite en `backend/Dockerfile`: hay que cambiarlos a la vez.
 - La API no tiene autenticación: está pensada para uso local.
 - El frontend recibe el progreso y las solicitudes de aprobación por SSE, y envía la respuesta del usuario a un endpoint aparte.
