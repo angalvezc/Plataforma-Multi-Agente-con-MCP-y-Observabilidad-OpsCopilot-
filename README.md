@@ -13,6 +13,7 @@
 ![MCP](https://img.shields.io/badge/MCP-SDK_v2-555555)
 ![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-green)](LICENSE)
 
 [Demostración](#demostración) · [Arquitectura](#arquitectura) · [Instalación](#instalación) · [Uso](#uso) · [Decisiones técnicas](#decisiones-técnicas) · [Pruebas](#pruebas)
 
@@ -386,3 +387,7 @@ En cada cambio, GitHub Actions repite las pruebas, construye las imágenes de Do
 - **Datos de ejemplo:** en el nivel gratuito de Gemini, Google puede usar lo que se envía para mejorar sus productos. No uses información confidencial.
 - **Groq:** está integrado, pero solo se ha probado con Gemini.
 - **Próximos pasos:** inicio de sesión, PostgreSQL y una evaluación automática de las respuestas.
+
+## Licencia
+
+Publicado con la [licencia MIT](LICENSE). Creado por [angalvezc](https://github.com/angalvezc).
