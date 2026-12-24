@@ -1,0 +1,6 @@
+# Only what the image needs. This also keeps .env and the local databases out of it.
+*
+!app
+!data/docs
+!requirements.txt
+**/__pycache__
